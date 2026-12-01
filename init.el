@@ -59,7 +59,7 @@
 ;;;; Environment
 
 (use-package exec-path-from-shell
-  :if (memq window-system '(mac ns x))
+  :if (or (memq window-system '(mac ns x pgtk)) (daemonp))
   :demand t
   :config (exec-path-from-shell-initialize))
 
@@ -68,8 +68,6 @@
   :config (keychain-refresh-environment))
 
 ;;;; UI
-
-(set-face-attribute 'default nil :font "hack")
 
 (use-package doom-themes
   :demand t
@@ -169,27 +167,27 @@ the line before it.  e.g. this is usually the case when you're inside a
 switch statement."
   (interactive)
   (let ((start (point))
-        (starts-with-whitespace (rx (seq line-start (one-or-more blank))))
+        (only-whitespace (rx string-start (one-or-more blank) string-end))
         (text-up-to-point (save-excursion
                             (buffer-substring (point)
                                               (progn (beginning-of-line)
                                                      (point))))))
-    (if (string-match starts-with-whitespace text-up-to-point)
+    (if (string-match-p only-whitespace text-up-to-point)
         (progn
           (yank)
           (save-excursion
-            (narrow-to-region start (point))
-            (goto-char start)
-            (while (and (/= (point) (progn
-                                      (ignore-errors
-                                        (end-of-line)
-                                        (forward-char))
-                                      (point)))
-                        (/= (point) (point-max)))
-              (insert text-up-to-point))
-            (widen)))
+            (save-restriction
+              (narrow-to-region start (point))
+              (goto-char start)
+              (while (and (/= (point) (progn
+                                        (ignore-errors
+                                          (end-of-line)
+                                          (forward-char))
+                                        (point)))
+                          (/= (point) (point-max)))
+                (insert text-up-to-point)))))
       (yank))))
-(global-set-key (kbd "C-c C-w") #'quiescent-yank-with-current-indentation)
+(global-set-key (kbd "C-c w") #'quiescent-yank-with-current-indentation)
 
 ;; Stefan Monnier <foo at acm.org>.  It is the opposite of fill-paragraph.
 (defun unfill-paragraph (&optional region)
@@ -207,10 +205,9 @@ i.e. the reverse of fill paragraph."
   "Execute BODY with the point in each paragraph in the current buffer."
   `(save-excursion
      (goto-char (point-min))
-     (while (not (eq (point) (point-max)))
-       (ignore-errors
-         ,@body
-         (forward-paragraph)))))
+     (while (< (point) (point-max))
+       (ignore-errors ,@body)
+       (forward-paragraph))))
 
 (defun quiescent-fill-all-paragraphs ()
   "Run `fill-paragraph' on all paragraphs in the current document."
@@ -223,6 +220,9 @@ i.e. the reverse of fill paragraph."
   (quiescent-for-all-paragraphs (unfill-paragraph)))
 
 ;;;; Tools
+
+(use-package flycheck
+  :hook (prog-mode . flycheck-mode))
 
 (use-package magit
   ;; magit binds C-x g itself
@@ -258,7 +258,7 @@ i.e. the reverse of fill paragraph."
 (use-package ox-reveal
   :after ox
   :demand t
-  :custom (org-reveal-root "file:///Users/henrysteere/reveal.js/"))
+  :custom (org-reveal-root (concat "file://" (expand-file-name "~/reveal.js/"))))
 
 ;;;; Languages
 
